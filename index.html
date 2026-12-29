@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=2" />
 </head>
 <body>
   <!-- Demo Mode Banner (แสดงเมื่อยังไม่ได้ใส่ API_URL ใน config.js) -->
@@ -163,6 +163,7 @@
       </div>
 
       <div class="topbar-right">
+        <span id="syncIndicator" class="sync-indicator hidden">กำลังบันทึก...</span>
         <button type="button" id="btnRefresh" class="btn btn-ghost-dark btn-sm" title="รีเฟรชข้อมูล">
           ↻ รีเฟรช
         </button>
@@ -267,7 +268,7 @@
             <div class="section-head">
               <div>
                 <h3 class="section-title">ความคืบหน้าของงาน (<span id="progressCount">0</span>)</h3>
-                <p class="section-sub">บันทึกขั้นตอนและอัปเดตเปอร์เซ็นต์ทีละ 20%</p>
+                <p class="section-sub">บันทึกรายละเอียดความคืบหน้าของ Job นี้</p>
               </div>
               <button type="button" id="btnOpenAddProgress" class="btn btn-primary btn-sm hidden">
                 + เพิ่มความคืบหน้า
@@ -320,22 +321,8 @@
         <input type="hidden" id="progressModalId" />
         <div class="field-group">
           <label for="progressDetailInput">รายละเอียดความคืบหน้า *</label>
-          <textarea id="progressDetailInput" class="input-control textarea-control" rows="3" placeholder="เช่น ออกแบบ Wireframe เสร็จแล้ว, ส่งตรวจรอบแรก..."></textarea>
+          <textarea id="progressDetailInput" class="input-control textarea-control" rows="4" placeholder="เช่น ออกแบบ Wireframe เสร็จแล้ว, ส่งตรวจรอบแรก..."></textarea>
         </div>
-        <div class="field-group">
-          <label>เปอร์เซ็นต์ความคืบหน้า</label>
-          <div class="step-buttons" id="modalProgressPercentButtons">
-            <button type="button" class="step-btn" data-percent="20">20%</button>
-            <button type="button" class="step-btn" data-percent="40">40%</button>
-            <button type="button" class="step-btn" data-percent="60">60%</button>
-            <button type="button" class="step-btn" data-percent="80">80%</button>
-            <button type="button" class="step-btn" data-percent="100">100%</button>
-          </div>
-        </div>
-        <label class="checkbox-row" id="syncJobPercentWrap">
-          <input type="checkbox" id="syncJobPercentCheck" checked />
-          <span>อัปเดตเปอร์เซ็นต์หลักของ Job นี้ตามค่าที่เลือกด้วย</span>
-        </label>
         <p id="progressModalError" class="form-error hidden"></p>
       </div>
       <div class="modal-foot">
@@ -351,7 +338,7 @@
   </div>
   <div id="toast" class="toast hidden"></div>
 
-  <script src="config.js"></script>
-  <script src="app.js"></script>
+  <script src="config.js?v=2"></script>
+  <script src="app.js?v=2"></script>
 </body>
 </html>
