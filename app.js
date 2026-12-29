@@ -1,7 +1,9 @@
 /* =========================================================
-   Good Job — Frontend Application Logic
-   Works with Google Apps Script API (Google Sheets)
-   and includes an automatic Demo Mode when API_URL is empty.
+   Good Job — Frontend Application Logic (v2)
+   - Optimistic UI (instant & smooth updates, background sync)
+   - Strict Accordion employee list (collapsed by default)
+   - Progress logs = detail only; percentage lives on Main Job
+   - Password >= 8 characters
    ========================================================= */
 
 (function () {
@@ -19,11 +21,15 @@
     users: [],
     jobs: [],
     progressLogs: [],
-    expandedUsers: new Set(),
+    expandedUserId: null, // ปิดขยายทั้งหมดตอนเริ่มต้น; เปิดได้ทีละ 1 คน
     selectedJobId: null,
-    searchQuery: "",
-    modalProgressPercent: 20
+    searchQuery: ""
   };
+
+  // Background write queue & temp ID mapping for optimistic UI
+  let writeQueue = Promise.resolve();
+  let pendingSyncCount = 0;
+  const tempIdMap = new Map(); // tempId -> realId
 
   // DOM Elements
   const el = {
@@ -45,6 +51,7 @@
     regError: document.getElementById("regError"),
     btnRegister: document.getElementById("btnRegister"),
 
+    syncIndicator: document.getElementById("syncIndicator"),
     currentUsernameLabel: document.getElementById("currentUsernameLabel"),
     btnRefresh: document.getElementById("btnRefresh"),
     btnLogout: document.getElementById("btnLogout"),
@@ -85,9 +92,6 @@
     progressModalTitle: document.getElementById("progressModalTitle"),
     progressModalId: document.getElementById("progressModalId"),
     progressDetailInput: document.getElementById("progressDetailInput"),
-    modalProgressPercentButtons: document.getElementById("modalProgressPercentButtons"),
-    syncJobPercentWrap: document.getElementById("syncJobPercentWrap"),
-    syncJobPercentCheck: document.getElementById("syncJobPercentCheck"),
     progressModalError: document.getElementById("progressModalError"),
     btnSaveProgress: document.getElementById("btnSaveProgress"),
 
@@ -106,11 +110,33 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
       el.toast.classList.add("hidden");
-    }, 2800);
+    }, 2400);
   }
 
   function setLoading(isLoading) {
     el.loadingOverlay.classList.toggle("hidden", !isLoading);
+  }
+
+  function updateSyncBadge() {
+    if (!el.syncIndicator) return;
+    el.syncIndicator.classList.toggle("hidden", pendingSyncCount <= 0);
+  }
+
+  function enqueueWrite(taskFn) {
+    pendingSyncCount++;
+    updateSyncBadge();
+    writeQueue = writeQueue
+      .then(() => taskFn())
+      .catch(() => {})
+      .finally(() => {
+        pendingSyncCount = Math.max(0, pendingSyncCount - 1);
+        updateSyncBadge();
+      });
+    return writeQueue;
+  }
+
+  function resolveId(id) {
+    return tempIdMap.get(id) || id;
   }
 
   function escapeHtml(str) {
@@ -159,7 +185,6 @@
       ...payload
     });
 
-    // ใช้ text/plain เพื่อหลีกเลี่ยง CORS Preflight (OPTIONS) กับ Google Apps Script
     const res = await fetch(API_URL, {
       method: "POST",
       headers: {
@@ -183,7 +208,7 @@
   }
 
   /* =========================================================
-     DEMO MODE BACKEND (IN-MEMORY / SESSION STORAGE)
+     DEMO MODE BACKEND (INSTANT, NO ARTIFICIAL DELAY)
      ========================================================= */
   function getDemoDb() {
     const raw = sessionStorage.getItem(DEMO_DB_KEY);
@@ -240,7 +265,6 @@
           job_id: "j_demo_1",
           user_id: "u_demo_1",
           detail: "วางโครงสร้างหน้าจอและเชื่อมต่อ API เรียบร้อยแล้ว",
-          progress: 40,
           created_at: now,
           updated_at: now
         },
@@ -249,7 +273,6 @@
           job_id: "j_demo_1",
           user_id: "u_demo_1",
           detail: "เพิ่มตัวกรองตามวันที่และทดสอบบนมือถือแล้ว",
-          progress: 60,
           created_at: now,
           updated_at: now
         },
@@ -258,7 +281,6 @@
           job_id: "j_demo_3",
           user_id: "u_demo_2",
           detail: "สรุปหัวข้อคอนเทนต์ครบแล้ว กำลังออกแบบภาพชุดแรก",
-          progress: 40,
           created_at: now,
           updated_at: now
         }
@@ -274,7 +296,6 @@
   }
 
   async function demoApiRequest(action, payload) {
-    await new Promise((r) => setTimeout(r, 120));
     const db = getDemoDb();
     const now = new Date().toISOString();
 
@@ -338,7 +359,7 @@
       const title = (payload.title || "").trim();
       if (!title) throw new Error("กรุณาระบุชื่อ Job");
       const job = {
-        job_id: "j_" + Date.now(),
+        job_id: "j_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
         user_id: userId,
         title,
         description: (payload.description || "").trim(),
@@ -397,54 +418,27 @@
       if (job.user_id !== userId) throw new Error("คุณไม่มีสิทธิ์เพิ่มความคืบหน้าในงานของผู้อื่น");
       const detail = (payload.detail || "").trim();
       if (!detail) throw new Error("กรุณากรอกรายละเอียดความคืบหน้า");
-      const pct = clampPercent(payload.progress);
       const log = {
-        log_id: "p_" + Date.now(),
+        log_id: "p_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
         job_id: job.job_id,
         user_id: userId,
         detail,
-        progress: pct,
         created_at: now,
         updated_at: now
       };
       db.progressLogs.push(log);
-
-      if (payload.syncJobProgress) {
-        job.progress = pct;
-        if (pct < 100 && job.status === "completed") {
-          job.status = "in_progress";
-          job.completed_at = "";
-        }
-        job.updated_at = now;
-      }
       saveDemoDb(db);
-      return { ok: true, log, job };
+      return { ok: true, log };
     }
 
     if (action === "updateProgress") {
       const log = db.progressLogs.find((p) => p.log_id === payload.log_id);
       if (!log) throw new Error("ไม่พบรายการความคืบหน้า");
       if (log.user_id !== userId) throw new Error("คุณไม่มีสิทธิ์แก้ไขความคืบหน้าของผู้อื่น");
-
       if (payload.detail !== undefined) log.detail = String(payload.detail).trim();
-      if (payload.progress !== undefined) log.progress = clampPercent(payload.progress);
       log.updated_at = now;
-
-      let updatedJob = null;
-      if (payload.syncJobProgress && payload.progress !== undefined) {
-        const job = db.jobs.find((j) => j.job_id === log.job_id);
-        if (job && job.user_id === userId) {
-          job.progress = log.progress;
-          if (job.progress < 100 && job.status === "completed") {
-            job.status = "in_progress";
-            job.completed_at = "";
-          }
-          job.updated_at = now;
-          updatedJob = job;
-        }
-      }
       saveDemoDb(db);
-      return { ok: true, log, job: updatedJob };
+      return { ok: true, log };
     }
 
     if (action === "deleteProgress") {
@@ -501,7 +495,6 @@
     try {
       setLoading(true);
       await apiRequest("register", { username, password });
-      // ล้างค่ารหัสผ่านทันที และพาไปหน้า Login
       el.regPin.value = "";
       el.regPinConfirm.value = "";
       updatePinCounter();
@@ -532,12 +525,12 @@
     try {
       setLoading(true);
       const data = await apiRequest("login", { username, password });
-      // ล้างช่องรหัสผ่านทันที ไม่เก็บในเครื่อง
       el.loginPin.value = "";
 
       state.user = data.user;
       state.token = data.token;
-      state.expandedUsers = new Set([data.user.user_id]);
+      state.expandedUserId = null; // เริ่มต้นไม่ต้องขยายพนักงานคนไหน
+      state.selectedJobId = null;
       sessionStorage.setItem(
         SESSION_KEY,
         JSON.stringify({ user: data.user, token: data.token })
@@ -554,15 +547,13 @@
   }
 
   async function handleLogout() {
-    try {
-      setLoading(true);
-      await apiRequest("logout");
-    } catch (_) {
-      // ignore network error on logout
-    } finally {
-      setLoading(false);
-      handleForceLogout();
-      showToast("ออกจากระบบเรียบร้อยแล้ว");
+    const tok = state.token;
+    handleForceLogout();
+    showToast("ออกจากระบบเรียบร้อยแล้ว");
+    if (tok) {
+      try {
+        await apiRequest("logout", { token: tok });
+      } catch (_) {}
     }
   }
 
@@ -573,7 +564,7 @@
     state.jobs = [];
     state.progressLogs = [];
     state.selectedJobId = null;
-    state.expandedUsers = new Set();
+    state.expandedUserId = null;
     sessionStorage.removeItem(SESSION_KEY);
 
     el.loginPin.value = "";
@@ -602,7 +593,6 @@
       state.jobs = Array.isArray(data.jobs) ? data.jobs : [];
       state.progressLogs = Array.isArray(data.progressLogs) ? data.progressLogs : [];
 
-      // ตรวจสอบว่า selectedJobId ยังมีอยู่หรือไม่
       if (state.selectedJobId && !state.jobs.some((j) => j.job_id === state.selectedJobId)) {
         state.selectedJobId = null;
         el.workspace.classList.remove("mobile-detail-open");
@@ -618,13 +608,12 @@
   }
 
   /* =========================================================
-     RENDER LEFT PANE (EMPLOYEES & JOBS SUMMARY)
+     RENDER LEFT PANE (ACCORDION EMPLOYEES & JOBS SUMMARY)
      ========================================================= */
   function getJobsByUser(userId) {
     return state.jobs
       .filter((j) => j.user_id === userId)
       .sort((a, b) => {
-        // งานที่กำลังทำอยู่ด้านบน งานที่เสร็จแล้วอยู่ด้านล่าง เรียงตามอัปเดตล่าสุด
         if (a.status !== b.status) {
           return a.status === "completed" ? 1 : -1;
         }
@@ -644,7 +633,6 @@
     const completedJobs = state.jobs.filter((j) => j.status === "completed").length;
     el.teamSummaryText.textContent = `${state.users.length} พนักงาน • ${totalJobs} งาน (สำเร็จแล้ว ${completedJobs})`;
 
-    // เรียงให้ตัวเองอยู่บนสุดเสมอ แล้วตามด้วยชื่อพนักงานคนอื่น
     const sortedUsers = [...state.users].sort((a, b) => {
       if (a.user_id === state.user.user_id) return -1;
       if (b.user_id === state.user.user_id) return 1;
@@ -657,7 +645,6 @@
       const isMe = u.user_id === state.user.user_id;
       const allUserJobs = getJobsByUser(u.user_id);
 
-      // กรองตามคำค้นหา (ตรงชื่อพนักงาน หรือ ตรงชื่อ Job)
       const nameMatch = !q || u.username.toLowerCase().includes(q);
       const matchedJobs = q && !nameMatch
         ? allUserJobs.filter((j) => j.title.toLowerCase().includes(q))
@@ -673,7 +660,8 @@
         ? Math.round(allUserJobs.reduce((sum, j) => sum + clampPercent(j.progress), 0) / jobCount)
         : 0;
 
-      const isExpanded = state.expandedUsers.has(u.user_id) || (q && matchedJobs.length > 0);
+      // เปิดขยายเฉพาะคนที่ถูกเลือก (หรือเมื่อค้นหาชื่อ Job เจอ)
+      const isExpanded = (state.expandedUserId === u.user_id) || (q && !nameMatch && matchedJobs.length > 0);
 
       let jobsHtml = "";
       if (isExpanded) {
@@ -760,7 +748,7 @@
   }
 
   /* =========================================================
-     RENDER RIGHT PANE (SELECTED JOB & PROGRESS UPDATES)
+     RENDER RIGHT PANE (SELECTED JOB & PROGRESS DETAILS)
      ========================================================= */
   function renderRightPane() {
     const job = state.jobs.find((j) => j.job_id === state.selectedJobId);
@@ -802,14 +790,13 @@
     el.detailJobBar.style.width = pct + "%";
     el.detailJobBar.classList.toggle("is-completed", isCompleted);
 
-    // Highlight Job 20/40/60/80/100 buttons
+    // Highlight Main Job 20/40/60/80/100 buttons
     el.jobPercentButtons.querySelectorAll(".step-btn").forEach((btn) => {
       const val = Number(btn.dataset.percent);
       btn.classList.toggle("active", val === pct);
       btn.classList.toggle("reached", val < pct);
     });
 
-    // Complete / Reopen Button
     if (isCompleted) {
       el.btnCompleteJob.textContent = "↺ เปิดงานใหม่อีกครั้ง";
       el.btnCompleteJob.classList.add("is-done");
@@ -818,7 +805,7 @@
       el.btnCompleteJob.classList.remove("is-done");
     }
 
-    // Progress Logs
+    // Progress Logs (รายละเอียดความคืบหน้าอย่างเดียว ไม่มีเปอร์เซ็นต์)
     const logs = getLogsByJob(job.job_id);
     el.progressCount.textContent = String(logs.length);
 
@@ -834,20 +821,11 @@
     }
 
     el.progressList.innerHTML = logs.map((log) => {
-      const logPct = clampPercent(log.progress);
-      const stepBtnsHtml = [20, 40, 60, 80, 100].map((step) => {
-        const cls = step === logPct ? "active" : (step < logPct ? "reached" : "");
-        return `<button type="button" class="step-btn ${cls}" data-action="set-log-percent" data-log-id="${escapeHtml(log.log_id)}" data-percent="${step}">${step}%</button>`;
-      }).join("");
-
-      const ownerControlsHtml = isOwner
+      const ownerActionsHtml = isOwner
         ? `
-          <div class="progress-card-actions">
-            <div class="step-buttons">${stepBtnsHtml}</div>
-            <div class="icon-actions">
-              <button type="button" class="btn btn-ghost btn-xs" data-action="edit-log" data-log-id="${escapeHtml(log.log_id)}">แก้ไข</button>
-              <button type="button" class="btn btn-danger-ghost btn-xs" data-action="delete-log" data-log-id="${escapeHtml(log.log_id)}">ลบ</button>
-            </div>
+          <div class="icon-actions">
+            <button type="button" class="btn btn-ghost btn-xs" data-action="edit-log" data-log-id="${escapeHtml(log.log_id)}">แก้ไข</button>
+            <button type="button" class="btn btn-danger-ghost btn-xs" data-action="delete-log" data-log-id="${escapeHtml(log.log_id)}">ลบ</button>
           </div>
         `
         : "";
@@ -859,21 +837,15 @@
               <div class="progress-card-text">${escapeHtml(log.detail)}</div>
               <div class="progress-card-time">อัปเดตเมื่อ ${escapeHtml(formatDate(log.updated_at || log.created_at))}</div>
             </div>
+            ${ownerActionsHtml}
           </div>
-          <div class="progress-card-bar-row">
-            <div class="progress-track">
-              <div class="progress-fill ${logPct === 100 ? "is-completed" : ""}" style="width: ${logPct}%"></div>
-            </div>
-            <span class="progress-card-pct">${logPct}%</span>
-          </div>
-          ${ownerControlsHtml}
         </article>
       `;
     }).join("");
   }
 
   /* =========================================================
-     JOB CRUD ACTIONS
+     JOB CRUD ACTIONS (OPTIMISTIC & INSTANT)
      ========================================================= */
   function openJobModal(job = null) {
     el.jobModalError.classList.add("hidden");
@@ -892,7 +864,7 @@
     el.jobTitleInput.focus();
   }
 
-  async function handleSaveJob() {
+  function handleSaveJob() {
     el.jobModalError.classList.add("hidden");
     const jobId = el.jobModalId.value;
     const title = el.jobTitleInput.value.trim();
@@ -904,53 +876,122 @@
       return;
     }
 
-    try {
-      setLoading(true);
-      if (jobId) {
-        const res = await apiRequest("updateJob", { job_id: jobId, title, description });
-        replaceJobInState(res.job);
-        showToast("แก้ไข Job เรียบร้อยแล้ว");
-      } else {
-        const res = await apiRequest("addJob", { title, description });
-        state.jobs.push(res.job);
-        state.expandedUsers.add(state.user.user_id);
-        state.selectedJobId = res.job.job_id;
-        el.workspace.classList.add("mobile-detail-open");
-        showToast("เพิ่ม Job งานเรียบร้อยแล้ว");
-      }
-      el.jobModal.classList.add("hidden");
+    const now = new Date().toISOString();
+    el.jobModal.classList.add("hidden");
+
+    if (jobId) {
+      // Optimistic Edit Job
+      const job = state.jobs.find((j) => j.job_id === jobId);
+      if (!job) return;
+      const prev = { ...job };
+      job.title = title;
+      job.description = description;
+      job.updated_at = now;
       renderLeftPane();
       renderRightPane();
-    } catch (err) {
-      el.jobModalError.textContent = err.message;
-      el.jobModalError.classList.remove("hidden");
-    } finally {
-      setLoading(false);
+      showToast("แก้ไข Job เรียบร้อยแล้ว");
+
+      enqueueWrite(async () => {
+        try {
+          const res = await apiRequest("updateJob", {
+            job_id: resolveId(jobId),
+            title,
+            description
+          });
+          replaceJobInState(res.job);
+        } catch (err) {
+          replaceJobInState(prev);
+          renderLeftPane();
+          renderRightPane();
+          showToast("บันทึกไม่สำเร็จ: " + err.message);
+        }
+      });
+    } else {
+      // Optimistic Add Job
+      const tempId = "tmp_j_" + Date.now();
+      const optimisticJob = {
+        job_id: tempId,
+        user_id: state.user.user_id,
+        title,
+        description,
+        progress: 0,
+        status: "in_progress",
+        created_at: now,
+        updated_at: now,
+        completed_at: ""
+      };
+      state.jobs.push(optimisticJob);
+      state.expandedUserId = state.user.user_id;
+      state.selectedJobId = tempId;
+      el.workspace.classList.add("mobile-detail-open");
+      renderLeftPane();
+      renderRightPane();
+      showToast("เพิ่ม Job งานเรียบร้อยแล้ว");
+
+      enqueueWrite(async () => {
+        try {
+          const res = await apiRequest("addJob", { title, description });
+          const realId = res.job.job_id;
+          tempIdMap.set(tempId, realId);
+          // แทนที่ tempId ด้วย realId แบบเนียนๆ
+          const idx = state.jobs.findIndex((j) => j.job_id === tempId);
+          if (idx >= 0) {
+            state.jobs[idx] = { ...state.jobs[idx], job_id: realId, created_at: res.job.created_at };
+          }
+          state.progressLogs.forEach((p) => {
+            if (p.job_id === tempId) p.job_id = realId;
+          });
+          if (state.selectedJobId === tempId) {
+            state.selectedJobId = realId;
+          }
+          renderLeftPane();
+          renderRightPane();
+        } catch (err) {
+          state.jobs = state.jobs.filter((j) => j.job_id !== tempId);
+          if (state.selectedJobId === tempId) state.selectedJobId = null;
+          renderLeftPane();
+          renderRightPane();
+          showToast("เพิ่ม Job ไม่สำเร็จ: " + err.message);
+        }
+      });
     }
   }
 
-  async function handleUpdateJobPercent(percent) {
+  function handleUpdateJobPercent(percent) {
     const job = state.jobs.find((j) => j.job_id === state.selectedJobId);
     if (!job || job.user_id !== state.user.user_id) return;
+    if (clampPercent(job.progress) === percent && job.status !== "completed") return;
 
-    try {
-      setLoading(true);
-      const res = await apiRequest("updateJob", {
-        job_id: job.job_id,
-        progress: percent
-      });
-      replaceJobInState(res.job);
-      renderLeftPane();
-      renderRightPane();
-      showToast(`อัปเดตความคืบหน้าเป็น ${percent}% แล้ว`);
-    } catch (err) {
-      showToast(err.message);
-    } finally {
-      setLoading(false);
+    const jobId = job.job_id;
+    const prev = { ...job };
+    const now = new Date().toISOString();
+
+    // อัปเดตหน้าจอทันที (0ms)
+    job.progress = percent;
+    if (percent < 100 && job.status === "completed") {
+      job.status = "in_progress";
+      job.completed_at = "";
     }
+    job.updated_at = now;
+    renderLeftPane();
+    renderRightPane();
+
+    enqueueWrite(async () => {
+      try {
+        await apiRequest("updateJob", {
+          job_id: resolveId(jobId),
+          progress: percent
+        });
+      } catch (err) {
+        replaceJobInState(prev);
+        renderLeftPane();
+        renderRightPane();
+        showToast("อัปเดตไม่สำเร็จ: " + err.message);
+      }
+    });
   }
 
-  async function handleToggleCompleteJob() {
+  function handleToggleCompleteJob() {
     const job = state.jobs.find((j) => j.job_id === state.selectedJobId);
     if (!job || job.user_id !== state.user.user_id) return;
 
@@ -959,43 +1000,67 @@
       if (!confirm(`ยืนยันปิดจบงาน "${job.title}" (ทำสำเร็จแล้ว 100%) ใช่หรือไม่?`)) return;
     }
 
-    try {
-      setLoading(true);
-      const res = await apiRequest("updateJob", {
-        job_id: job.job_id,
-        status: nextStatus
-      });
-      replaceJobInState(res.job);
-      renderLeftPane();
-      renderRightPane();
-      showToast(nextStatus === "completed" ? "ปิดจบงานเรียบร้อยแล้ว! 🎉" : "เปิดงานใหม่อีกครั้งแล้ว");
-    } catch (err) {
-      showToast(err.message);
-    } finally {
-      setLoading(false);
+    const jobId = job.job_id;
+    const prev = { ...job };
+    const now = new Date().toISOString();
+
+    // อัปเดตหน้าจอทันที
+    job.status = nextStatus;
+    if (nextStatus === "completed") {
+      job.progress = 100;
+      job.completed_at = now;
+    } else {
+      job.completed_at = "";
     }
+    job.updated_at = now;
+    renderLeftPane();
+    renderRightPane();
+    showToast(nextStatus === "completed" ? "ปิดจบงานเรียบร้อยแล้ว! 🎉" : "เปิดงานใหม่อีกครั้งแล้ว");
+
+    enqueueWrite(async () => {
+      try {
+        await apiRequest("updateJob", {
+          job_id: resolveId(jobId),
+          status: nextStatus
+        });
+      } catch (err) {
+        replaceJobInState(prev);
+        renderLeftPane();
+        renderRightPane();
+        showToast("อัปเดตสถานะไม่สำเร็จ: " + err.message);
+      }
+    });
   }
 
-  async function handleDeleteJob() {
+  function handleDeleteJob() {
     const job = state.jobs.find((j) => j.job_id === state.selectedJobId);
     if (!job || job.user_id !== state.user.user_id) return;
     if (!confirm(`ต้องการลบ Job "${job.title}" และความคืบหน้าทั้งหมดในงานนี้ใช่หรือไม่?`)) return;
 
-    try {
-      setLoading(true);
-      await apiRequest("deleteJob", { job_id: job.job_id });
-      state.jobs = state.jobs.filter((j) => j.job_id !== job.job_id);
-      state.progressLogs = state.progressLogs.filter((p) => p.job_id !== job.job_id);
-      state.selectedJobId = null;
-      el.workspace.classList.remove("mobile-detail-open");
-      renderLeftPane();
-      renderRightPane();
-      showToast("ลบ Job งานเรียบร้อยแล้ว");
-    } catch (err) {
-      showToast(err.message);
-    } finally {
-      setLoading(false);
-    }
+    const jobId = job.job_id;
+    const prevJobs = [...state.jobs];
+    const prevLogs = [...state.progressLogs];
+
+    // ลบจากหน้าจอทันที
+    state.jobs = state.jobs.filter((j) => j.job_id !== jobId);
+    state.progressLogs = state.progressLogs.filter((p) => p.job_id !== jobId);
+    state.selectedJobId = null;
+    el.workspace.classList.remove("mobile-detail-open");
+    renderLeftPane();
+    renderRightPane();
+    showToast("ลบ Job งานเรียบร้อยแล้ว");
+
+    enqueueWrite(async () => {
+      try {
+        await apiRequest("deleteJob", { job_id: resolveId(jobId) });
+      } catch (err) {
+        state.jobs = prevJobs;
+        state.progressLogs = prevLogs;
+        renderLeftPane();
+        renderRightPane();
+        showToast("ลบ Job ไม่สำเร็จ: " + err.message);
+      }
+    });
   }
 
   function replaceJobInState(updatedJob) {
@@ -1009,44 +1074,27 @@
   }
 
   /* =========================================================
-     PROGRESS LOG CRUD ACTIONS
+     PROGRESS LOG CRUD ACTIONS (OPTIMISTIC & DETAIL ONLY)
      ========================================================= */
-  function setModalProgressPercent(pct) {
-    state.modalProgressPercent = pct;
-    el.modalProgressPercentButtons.querySelectorAll(".step-btn").forEach((btn) => {
-      const val = Number(btn.dataset.percent);
-      btn.classList.toggle("active", val === pct);
-      btn.classList.toggle("reached", val < pct);
-    });
-  }
-
   function openProgressModal(log = null) {
     el.progressModalError.classList.add("hidden");
     if (log) {
       el.progressModalTitle.textContent = "แก้ไขความคืบหน้า";
       el.progressModalId.value = log.log_id;
       el.progressDetailInput.value = log.detail;
-      setModalProgressPercent(clampPercent(log.progress) || 20);
-      el.syncJobPercentCheck.checked = false;
     } else {
-      const currentJob = state.jobs.find((j) => j.job_id === state.selectedJobId);
-      const suggestedPct = currentJob ? Math.min(100, Math.max(20, Math.ceil((clampPercent(currentJob.progress) + 20) / 20) * 20)) : 20;
       el.progressModalTitle.textContent = "เพิ่มความคืบหน้า";
       el.progressModalId.value = "";
       el.progressDetailInput.value = "";
-      setModalProgressPercent(suggestedPct);
-      el.syncJobPercentCheck.checked = true;
     }
     el.progressModal.classList.remove("hidden");
     el.progressDetailInput.focus();
   }
 
-  async function handleSaveProgress() {
+  function handleSaveProgress() {
     el.progressModalError.classList.add("hidden");
     const logId = el.progressModalId.value;
     const detail = el.progressDetailInput.value.trim();
-    const progress = state.modalProgressPercent;
-    const syncJobProgress = el.syncJobPercentCheck.checked;
 
     if (!detail) {
       el.progressModalError.textContent = "กรุณากรอกรายละเอียดความคืบหน้า";
@@ -1054,77 +1102,90 @@
       return;
     }
 
-    try {
-      setLoading(true);
-      if (logId) {
-        const res = await apiRequest("updateProgress", {
-          log_id: logId,
-          detail,
-          progress,
-          syncJobProgress
-        });
-        replaceLogInState(res.log);
-        if (res.job) replaceJobInState(res.job);
-        showToast("แก้ไขความคืบหน้าเรียบร้อยแล้ว");
-      } else {
-        const res = await apiRequest("addProgress", {
-          job_id: state.selectedJobId,
-          detail,
-          progress,
-          syncJobProgress
-        });
-        state.progressLogs.push(res.log);
-        if (res.job) replaceJobInState(res.job);
-        showToast("เพิ่มความคืบหน้าเรียบร้อยแล้ว");
-      }
-      el.progressModal.classList.add("hidden");
+    const now = new Date().toISOString();
+    el.progressModal.classList.add("hidden");
+
+    if (logId) {
+      const log = state.progressLogs.find((p) => p.log_id === logId);
+      if (!log) return;
+      const prev = { ...log };
+      log.detail = detail;
+      log.updated_at = now;
+      renderRightPane();
+      showToast("แก้ไขความคืบหน้าเรียบร้อยแล้ว");
+
+      enqueueWrite(async () => {
+        try {
+          await apiRequest("updateProgress", {
+            log_id: resolveId(logId),
+            detail
+          });
+        } catch (err) {
+          replaceLogInState(prev);
+          renderRightPane();
+          showToast("แก้ไขไม่สำเร็จ: " + err.message);
+        }
+      });
+    } else {
+      const targetJobId = state.selectedJobId;
+      const tempId = "tmp_p_" + Date.now();
+      const optimisticLog = {
+        log_id: tempId,
+        job_id: targetJobId,
+        user_id: state.user.user_id,
+        detail,
+        created_at: now,
+        updated_at: now
+      };
+      state.progressLogs.push(optimisticLog);
       renderLeftPane();
       renderRightPane();
-    } catch (err) {
-      el.progressModalError.textContent = err.message;
-      el.progressModalError.classList.remove("hidden");
-    } finally {
-      setLoading(false);
-    }
-  }
+      showToast("เพิ่มความคืบหน้าเรียบร้อยแล้ว");
 
-  async function handleQuickLogPercent(logId, percent) {
-    const log = state.progressLogs.find((p) => p.log_id === logId);
-    if (!log || log.user_id !== state.user.user_id) return;
-
-    try {
-      setLoading(true);
-      const res = await apiRequest("updateProgress", {
-        log_id: logId,
-        progress: percent
+      enqueueWrite(async () => {
+        try {
+          const res = await apiRequest("addProgress", {
+            job_id: resolveId(targetJobId),
+            detail
+          });
+          const realId = res.log.log_id;
+          tempIdMap.set(tempId, realId);
+          const idx = state.progressLogs.findIndex((p) => p.log_id === tempId);
+          if (idx >= 0) {
+            state.progressLogs[idx] = { ...state.progressLogs[idx], log_id: realId, job_id: res.log.job_id };
+          }
+          renderRightPane();
+        } catch (err) {
+          state.progressLogs = state.progressLogs.filter((p) => p.log_id !== tempId);
+          renderLeftPane();
+          renderRightPane();
+          showToast("เพิ่มความคืบหน้าไม่สำเร็จ: " + err.message);
+        }
       });
-      replaceLogInState(res.log);
-      renderRightPane();
-      showToast(`อัปเดตความคืบหน้ารายการนี้เป็น ${percent}% แล้ว`);
-    } catch (err) {
-      showToast(err.message);
-    } finally {
-      setLoading(false);
     }
   }
 
-  async function handleDeleteLog(logId) {
+  function handleDeleteLog(logId) {
     const log = state.progressLogs.find((p) => p.log_id === logId);
     if (!log || log.user_id !== state.user.user_id) return;
     if (!confirm("ต้องการลบรายการความคืบหน้านี้ใช่หรือไม่?")) return;
 
-    try {
-      setLoading(true);
-      await apiRequest("deleteProgress", { log_id: logId });
-      state.progressLogs = state.progressLogs.filter((p) => p.log_id !== logId);
-      renderLeftPane();
-      renderRightPane();
-      showToast("ลบรายการความคืบหน้าแล้ว");
-    } catch (err) {
-      showToast(err.message);
-    } finally {
-      setLoading(false);
-    }
+    const prevLogs = [...state.progressLogs];
+    state.progressLogs = state.progressLogs.filter((p) => p.log_id !== logId);
+    renderLeftPane();
+    renderRightPane();
+    showToast("ลบรายการความคืบหน้าแล้ว");
+
+    enqueueWrite(async () => {
+      try {
+        await apiRequest("deleteProgress", { log_id: resolveId(logId) });
+      } catch (err) {
+        state.progressLogs = prevLogs;
+        renderLeftPane();
+        renderRightPane();
+        showToast("ลบรายการไม่สำเร็จ: " + err.message);
+      }
+    });
   }
 
   function replaceLogInState(updatedLog) {
@@ -1147,14 +1208,12 @@
   }
 
   function bindEvents() {
-    // Auth tabs
     el.tabLogin.addEventListener("click", () => switchAuthTab("login"));
     el.tabRegister.addEventListener("click", () => switchAuthTab("register"));
     el.btnLogin.addEventListener("click", handleLogin);
     el.btnRegister.addEventListener("click", handleRegister);
     el.regPin.addEventListener("input", updatePinCounter);
 
-    // Enter key support on auth inputs (without <form> so Chrome never prompts to save password)
     [el.loginUsername, el.loginPin].forEach((input) => {
       input.addEventListener("keydown", (e) => {
         if (e.key === "Enter") handleLogin();
@@ -1166,7 +1225,6 @@
       });
     });
 
-    // Show / Hide secret input toggle
     document.querySelectorAll(".toggle-secret").forEach((btn) => {
       btn.addEventListener("click", () => {
         const target = document.getElementById(btn.dataset.target);
@@ -1176,22 +1234,19 @@
       });
     });
 
-    // Topbar actions
     el.btnRefresh.addEventListener("click", () => loadAllData(false));
     el.btnLogout.addEventListener("click", handleLogout);
 
-    // Search
     el.searchInput.addEventListener("input", (e) => {
       state.searchQuery = e.target.value;
       renderLeftPane();
     });
 
-    // Mobile back button
     el.btnMobileBack.addEventListener("click", () => {
       el.workspace.classList.remove("mobile-detail-open");
     });
 
-    // Left pane event delegation
+    // Left pane accordion delegation
     el.employeeList.addEventListener("click", (e) => {
       const actionEl = e.target.closest("[data-action]");
       if (!actionEl) return;
@@ -1199,11 +1254,8 @@
 
       if (action === "toggle-user") {
         const uid = actionEl.dataset.userId;
-        if (state.expandedUsers.has(uid)) {
-          state.expandedUsers.delete(uid);
-        } else {
-          state.expandedUsers.add(uid);
-        }
+        // ปิดคนเดิม เปิดคนใหม่ (ถ้ากดคนเดิมซ้ำให้พับเก็บ)
+        state.expandedUserId = (state.expandedUserId === uid) ? null : uid;
         renderLeftPane();
       } else if (action === "open-add-job") {
         openJobModal(null);
@@ -1231,16 +1283,13 @@
 
     el.btnOpenAddProgress.addEventListener("click", () => openProgressModal(null));
 
-    // Right pane progress list delegation
     el.progressList.addEventListener("click", (e) => {
       const actionEl = e.target.closest("[data-action]");
       if (!actionEl) return;
       const action = actionEl.dataset.action;
       const logId = actionEl.dataset.logId;
 
-      if (action === "set-log-percent") {
-        handleQuickLogPercent(logId, Number(actionEl.dataset.percent));
-      } else if (action === "edit-log") {
+      if (action === "edit-log") {
         const log = state.progressLogs.find((p) => p.log_id === logId);
         if (log) openProgressModal(log);
       } else if (action === "delete-log") {
@@ -1251,12 +1300,6 @@
     // Modals
     el.btnSaveJob.addEventListener("click", handleSaveJob);
     el.btnSaveProgress.addEventListener("click", handleSaveProgress);
-
-    el.modalProgressPercentButtons.addEventListener("click", (e) => {
-      const btn = e.target.closest(".step-btn");
-      if (!btn) return;
-      setModalProgressPercent(Number(btn.dataset.percent));
-    });
 
     document.querySelectorAll("[data-close]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -1279,7 +1322,6 @@
 
     bindEvents();
 
-    // กู้คืนเซสชันเฉพาะในแท็บปัจจุบัน (sessionStorage) — ไม่เก็บ Password
     const saved = sessionStorage.getItem(SESSION_KEY);
     if (saved) {
       try {
@@ -1287,7 +1329,7 @@
         if (parsed && parsed.user && parsed.token) {
           state.user = parsed.user;
           state.token = parsed.token;
-          state.expandedUsers = new Set([parsed.user.user_id]);
+          state.expandedUserId = null; // เริ่มต้นปิดขยายทั้งหมด
           enterApp();
           loadAllData();
           return;
