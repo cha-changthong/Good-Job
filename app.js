@@ -282,7 +282,7 @@
       const username = (payload.username || "").trim();
       const password = String(payload.password || "");
       if (!username) throw new Error("กรุณากรอกชื่อผู้ใช้งาน");
-      if (password.length !== 8) throw new Error("รหัสผ่านต้องมี 8 ตัวอักษรพอดี");
+      if (password.length < 8) throw new Error("รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร");
       const exists = db.users.some((u) => u.username.toLowerCase() === username.toLowerCase());
       if (exists) throw new Error("ชื่อผู้ใช้งานนี้ถูกใช้แล้ว กรุณาใช้ชื่ออื่น");
 
@@ -491,8 +491,8 @@
     if (username.length < 2) {
       return showAuthError(el.regError, "ชื่อผู้ใช้งานต้องมีอย่างน้อย 2 ตัวอักษร");
     }
-    if (password.length !== 8) {
-      return showAuthError(el.regError, "รหัสผ่านต้องมี 8 ตัวอักษรพอดี");
+    if (password.length < 8) {
+      return showAuthError(el.regError, "รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร");
     }
     if (password !== confirm) {
       return showAuthError(el.regError, "ยืนยันรหัสผ่านไม่ตรงกัน");
@@ -525,8 +525,8 @@
     if (!username) {
       return showAuthError(el.loginError, "กรุณากรอกชื่อผู้ใช้งาน");
     }
-    if (password.length !== 8) {
-      return showAuthError(el.loginError, "กรุณากรอกรหัสผ่าน 8 ตัวอักษร");
+    if (password.length < 8) {
+      return showAuthError(el.loginError, "กรุณากรอกรหัสผ่านอย่างน้อย 8 ตัวอักษร");
     }
 
     try {
@@ -1142,8 +1142,8 @@
      ========================================================= */
   function updatePinCounter() {
     const len = el.regPin.value.length;
-    el.regPinCounter.textContent = `${len} / 8`;
-    el.regPinCounter.classList.toggle("valid", len === 8);
+    el.regPinCounter.textContent = `${len} / 8+`;
+    el.regPinCounter.classList.toggle("valid", len >= 8);
   }
 
   function bindEvents() {
