@@ -51,14 +51,14 @@
         </div>
 
         <div class="field-group">
-          <label for="loginPin">รหัสผ่าน (8 ตัวอักษร)</label>
+          <label for="loginPin">รหัสผ่าน (อย่างน้อย 8 ตัวอักษร)</label>
           <div class="secret-wrap">
             <input
               type="text"
               id="loginPin"
               class="input-control secret-input"
-              placeholder="กรอกรหัสผ่าน 8 ตัว"
-              maxlength="8"
+              placeholder="กรอกรหัสผ่านอย่างน้อย 8 ตัว"
+              maxlength="64"
               autocomplete="off"
               autocorrect="off"
               autocapitalize="off"
@@ -99,16 +99,16 @@
 
         <div class="field-group">
           <div class="label-row">
-            <label for="regPin">ตั้งรหัสผ่าน (ต้องครบ 8 ตัวอักษร)</label>
-            <span id="regPinCounter" class="char-counter">0 / 8</span>
+            <label for="regPin">ตั้งรหัสผ่าน (อย่างน้อย 8 ตัวอักษร)</label>
+            <span id="regPinCounter" class="char-counter">0 / 8+</span>
           </div>
           <div class="secret-wrap">
             <input
               type="text"
               id="regPin"
               class="input-control secret-input"
-              placeholder="ตั้งรหัสผ่าน 8 ตัวอักษร"
-              maxlength="8"
+              placeholder="ตั้งรหัสผ่าน 8 ตัวอักษรขึ้นไป"
+              maxlength="64"
               autocomplete="off"
               autocorrect="off"
               autocapitalize="off"
@@ -128,8 +128,8 @@
               type="text"
               id="regPinConfirm"
               class="input-control secret-input"
-              placeholder="กรอกรหัสผ่าน 8 ตัวอีกครั้ง"
-              maxlength="8"
+              placeholder="กรอกรหัสผ่านอีกครั้ง"
+              maxlength="64"
               autocomplete="off"
               autocorrect="off"
               autocapitalize="off"
