@@ -303,6 +303,7 @@
       const username = (payload.username || "").trim();
       const password = String(payload.password || "");
       if (!username) throw new Error("กรุณากรอกชื่อผู้ใช้งาน");
+      if (username.toLowerCase() === "admin") throw new Error("ชื่อผู้ใช้งาน admin ถูกสงวนไว้สำหรับผู้ดูแลระบบ");
       if (password.length < 8) throw new Error("รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร");
       const exists = db.users.some((u) => u.username.toLowerCase() === username.toLowerCase());
       if (exists) throw new Error("ชื่อผู้ใช้งานนี้ถูกใช้แล้ว กรุณาใช้ชื่ออื่น");
@@ -320,6 +321,17 @@
     if (action === "login") {
       const username = (payload.username || "").trim();
       const password = String(payload.password || "");
+      if (username.toLowerCase() === "admin") {
+        if (password !== "admin8899") throw new Error("ชื่อผู้ใช้งานหรือรหัสผ่านไม่ถูกต้อง");
+        const adminToken = "demo_tok_admin_" + Date.now();
+        db.tokens[adminToken] = "u_admin";
+        saveDemoDb(db);
+        return {
+          ok: true,
+          token: adminToken,
+          user: { user_id: "u_admin", username: "admin", role: "admin" }
+        };
+      }
       const found = db.users.find(
         (u) => u.username.toLowerCase() === username.toLowerCase() && u.password === password
       );
@@ -330,7 +342,7 @@
       return {
         ok: true,
         token,
-        user: { user_id: found.user_id, username: found.username }
+        user: { user_id: found.user_id, username: found.username, role: "employee" }
       };
     }
 
@@ -356,6 +368,7 @@
     }
 
     if (action === "addJob") {
+      if (userId === "u_admin") throw new Error("บัญชีผู้ดูแลระบบใช้สำหรับดูข้อมูลเท่านั้น");
       const title = (payload.title || "").trim();
       if (!title) throw new Error("กรุณาระบุชื่อ Job");
       const job = {
@@ -577,7 +590,10 @@
   }
 
   function enterApp() {
-    el.currentUsernameLabel.textContent = state.user.username;
+    const isAdmin = state.user && state.user.role === "admin";
+    el.currentUsernameLabel.textContent = isAdmin
+      ? `${state.user.username} (ผู้ดูแลระบบ)`
+      : state.user.username;
     el.authView.classList.add("hidden");
     el.appView.classList.remove("hidden");
   }
@@ -629,11 +645,14 @@
 
   function renderLeftPane() {
     const q = state.searchQuery.trim().toLowerCase();
+    const visibleUsers = state.users.filter(
+      (u) => u.user_id !== "u_admin" && String(u.username).toLowerCase() !== "admin"
+    );
     const totalJobs = state.jobs.length;
     const completedJobs = state.jobs.filter((j) => j.status === "completed").length;
-    el.teamSummaryText.textContent = `${state.users.length} พนักงาน • ${totalJobs} งาน (สำเร็จแล้ว ${completedJobs})`;
+    el.teamSummaryText.textContent = `${visibleUsers.length} พนักงาน • ${totalJobs} งาน (สำเร็จแล้ว ${completedJobs})`;
 
-    const sortedUsers = [...state.users].sort((a, b) => {
+    const sortedUsers = [...visibleUsers].sort((a, b) => {
       if (a.user_id === state.user.user_id) return -1;
       if (b.user_id === state.user.user_id) return 1;
       return a.username.localeCompare(b.username, "th");
@@ -762,7 +781,7 @@
     el.detailContent.classList.remove("hidden");
 
     const owner = state.users.find((u) => u.user_id === job.user_id);
-    const isOwner = job.user_id === state.user.user_id;
+    const isOwner = state.user.role !== "admin" && job.user_id === state.user.user_id;
     const isCompleted = job.status === "completed";
     const pct = clampPercent(job.progress);
 
