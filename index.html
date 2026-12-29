@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Good Job — ระบบติดตามงานพนักงาน</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Demo Mode Banner (แสดงเมื่อยังไม่ได้ใส่ API_URL ใน config.js) -->
+  <div id="demoBanner" class="demo-banner hidden">
+    <span>⚡ กำลังใช้งานใน <strong>โหมดทดสอบ (Demo Mode)</strong> — เชื่อมต่อ Google Sheet ได้โดยใส่ Web App URL ในไฟล์ <code>config.js</code></span>
+  </div>
+
+  <!-- ===================== AUTH VIEW ===================== -->
+  <section id="authView" class="auth-view">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="brand-mark">GJ</div>
+        <div>
+          <h1 class="brand-title">Good Job</h1>
+          <p class="brand-subtitle">ระบบติดตามงานและความคืบหน้าพนักงาน</p>
+        </div>
+      </div>
+
+      <div class="auth-tabs" role="tablist">
+        <button type="button" id="tabLogin" class="auth-tab active" role="tab" aria-selected="true">เข้าสู่ระบบ</button>
+        <button type="button" id="tabRegister" class="auth-tab" role="tab" aria-selected="false">สมัครผู้ใช้งาน</button>
+      </div>
+
+      <!-- Login Box (ไม่ใช้ <form> และไม่ใช้ type="password" เพื่อไม่ให้ Chrome เด้งบันทึกรหัสผ่าน) -->
+      <div id="loginPanel" class="auth-panel">
+        <div class="field-group">
+          <label for="loginUsername">ชื่อผู้ใช้งาน</label>
+          <input
+            type="text"
+            id="loginUsername"
+            class="input-control"
+            placeholder="กรอกชื่อผู้ใช้งาน"
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="off"
+            spellcheck="false"
+            data-lpignore="true"
+            data-1p-ignore="true"
+            data-form-type="other"
+          />
+        </div>
+
+        <div class="field-group">
+          <label for="loginPin">รหัสผ่าน (8 ตัวอักษร)</label>
+          <div class="secret-wrap">
+            <input
+              type="text"
+              id="loginPin"
+              class="input-control secret-input"
+              placeholder="กรอกรหัสผ่าน 8 ตัว"
+              maxlength="8"
+              autocomplete="off"
+              autocorrect="off"
+              autocapitalize="off"
+              spellcheck="false"
+              data-lpignore="true"
+              data-1p-ignore="true"
+              data-form-type="other"
+            />
+            <button type="button" class="toggle-secret" data-target="loginPin" aria-label="แสดงหรือซ่อนรหัสผ่าน">แสดง</button>
+          </div>
+        </div>
+
+        <p id="loginError" class="form-error hidden"></p>
+
+        <button type="button" id="btnLogin" class="btn btn-primary btn-full">เข้าสู่ระบบ</button>
+        <p class="auth-note">ระบบไม่บันทึกรหัสผ่านลงในเบราว์เซอร์เพื่อความปลอดภัย</p>
+      </div>
+
+      <!-- Register Box -->
+      <div id="registerPanel" class="auth-panel hidden">
+        <div class="field-group">
+          <label for="regUsername">ชื่อผู้ใช้งาน (แสดงเป็นชื่อพนักงาน)</label>
+          <input
+            type="text"
+            id="regUsername"
+            class="input-control"
+            placeholder="เช่น สมชาย หรือ Somchai"
+            maxlength="40"
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="off"
+            spellcheck="false"
+            data-lpignore="true"
+            data-1p-ignore="true"
+            data-form-type="other"
+          />
+        </div>
+
+        <div class="field-group">
+          <div class="label-row">
+            <label for="regPin">ตั้งรหัสผ่าน (ต้องครบ 8 ตัวอักษร)</label>
+            <span id="regPinCounter" class="char-counter">0 / 8</span>
+          </div>
+          <div class="secret-wrap">
+            <input
+              type="text"
+              id="regPin"
+              class="input-control secret-input"
+              placeholder="ตั้งรหัสผ่าน 8 ตัวอักษร"
+              maxlength="8"
+              autocomplete="off"
+              autocorrect="off"
+              autocapitalize="off"
+              spellcheck="false"
+              data-lpignore="true"
+              data-1p-ignore="true"
+              data-form-type="other"
+            />
+            <button type="button" class="toggle-secret" data-target="regPin" aria-label="แสดงหรือซ่อนรหัสผ่าน">แสดง</button>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label for="regPinConfirm">ยืนยันรหัสผ่านอีกครั้ง</label>
+          <div class="secret-wrap">
+            <input
+              type="text"
+              id="regPinConfirm"
+              class="input-control secret-input"
+              placeholder="กรอกรหัสผ่าน 8 ตัวอีกครั้ง"
+              maxlength="8"
+              autocomplete="off"
+              autocorrect="off"
+              autocapitalize="off"
+              spellcheck="false"
+              data-lpignore="true"
+              data-1p-ignore="true"
+              data-form-type="other"
+            />
+            <button type="button" class="toggle-secret" data-target="regPinConfirm" aria-label="แสดงหรือซ่อนรหัสผ่าน">แสดง</button>
+          </div>
+        </div>
+
+        <p id="regError" class="form-error hidden"></p>
+
+        <button type="button" id="btnRegister" class="btn btn-primary btn-full">สมัครผู้ใช้งาน</button>
+        <p class="auth-note">สมัครเสร็จแล้ว ระบบจะพาไปหน้าเข้าสู่ระบบทันที</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== MAIN APP VIEW ===================== -->
+  <div id="appView" class="app-shell hidden">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand-mark brand-mark-sm">GJ</div>
+        <div>
+          <span class="topbar-title">Good Job</span>
+          <span class="topbar-sub">ระบบติดตามงานทีม</span>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <button type="button" id="btnRefresh" class="btn btn-ghost-dark btn-sm" title="รีเฟรชข้อมูล">
+          ↻ รีเฟรช
+        </button>
+        <div class="current-user-pill">
+          <span class="user-dot"></span>
+          <span id="currentUsernameLabel">-</span>
+        </div>
+        <button type="button" id="btnLogout" class="btn btn-outline-orange btn-sm">ออกจากระบบ</button>
+      </div>
+    </header>
+
+    <!-- 2-Column Workspace -->
+    <main id="workspace" class="workspace">
+      <!-- LEFT COLUMN: Employees & Jobs -->
+      <aside class="left-pane" aria-label="รายชื่อพนักงานและงาน">
+        <div class="pane-header">
+          <div>
+            <h2 class="pane-title">พนักงานทั้งหมด</h2>
+            <p id="teamSummaryText" class="pane-subtitle">กำลังโหลดข้อมูล...</p>
+          </div>
+        </div>
+
+        <div class="search-box">
+          <input
+            type="search"
+            id="searchInput"
+            class="input-control input-sm"
+            placeholder="ค้นหาชื่อพนักงาน หรือ ชื่อ Job..."
+            autocomplete="off"
+          />
+        </div>
+
+        <div id="employeeList" class="employee-list">
+          <!-- Rendered by JS -->
+        </div>
+      </aside>
+
+      <!-- RIGHT COLUMN: Selected Job Progress Detail -->
+      <section class="right-pane" aria-label="รายละเอียดความคืบหน้างาน">
+        <!-- Mobile Back Bar -->
+        <div class="mobile-back-bar">
+          <button type="button" id="btnMobileBack" class="btn btn-ghost btn-sm">← กลับไปรายชื่อพนักงาน</button>
+        </div>
+
+        <!-- Empty State -->
+        <div id="detailEmpty" class="detail-empty">
+          <div class="empty-icon">📋</div>
+          <h3>เลือก Job งานจากฝั่งซ้าย</h3>
+          <p>คลิกชื่อพนักงานเพื่อดูรายการ Job ทั้งหมด และคลิกที่ Job เพื่อติดตามความคืบหน้า</p>
+        </div>
+
+        <!-- Job Detail Content -->
+        <div id="detailContent" class="detail-content hidden">
+          <!-- Job Header Card -->
+          <div class="card job-header-card">
+            <div class="job-header-top">
+              <div class="job-meta-row">
+                <span id="detailOwnerBadge" class="owner-badge">พนักงาน</span>
+                <span id="detailPermissionBadge" class="perm-badge">โหมดดูอย่างเดียว</span>
+                <span id="detailStatusBadge" class="status-badge">กำลังดำเนินการ</span>
+              </div>
+              <div id="detailJobOwnerActions" class="icon-actions hidden">
+                <button type="button" id="btnEditJob" class="btn btn-ghost btn-xs">แก้ไข Job</button>
+                <button type="button" id="btnDeleteJob" class="btn btn-danger-ghost btn-xs">ลบ Job</button>
+              </div>
+            </div>
+
+            <h2 id="detailJobTitle" class="detail-job-title">-</h2>
+            <p id="detailJobDesc" class="detail-job-desc"></p>
+
+            <!-- Overall Progress Block -->
+            <div class="overall-progress-box">
+              <div class="progress-head">
+                <span class="progress-label">ความคืบหน้าของ Job</span>
+                <span id="detailJobPercent" class="progress-percent">0%</span>
+              </div>
+              <div class="progress-track progress-track-lg">
+                <div id="detailJobBar" class="progress-fill" style="width: 0%"></div>
+              </div>
+
+              <!-- Owner Controls for Job Progress -->
+              <div id="detailJobProgressControls" class="job-controls hidden">
+                <div class="step-buttons-wrap">
+                  <span class="step-hint">เลือกความคืบหน้า:</span>
+                  <div class="step-buttons" id="jobPercentButtons">
+                    <button type="button" class="step-btn" data-percent="20">20%</button>
+                    <button type="button" class="step-btn" data-percent="40">40%</button>
+                    <button type="button" class="step-btn" data-percent="60">60%</button>
+                    <button type="button" class="step-btn" data-percent="80">80%</button>
+                    <button type="button" class="step-btn" data-percent="100">100%</button>
+                  </div>
+                </div>
+                <button type="button" id="btnCompleteJob" class="btn btn-complete">
+                  ✓ ปิดจบงาน (ทำสำเร็จแล้ว)
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Progress Updates Section -->
+          <div class="progress-section">
+            <div class="section-head">
+              <div>
+                <h3 class="section-title">ความคืบหน้าของงาน (<span id="progressCount">0</span>)</h3>
+                <p class="section-sub">บันทึกขั้นตอนและอัปเดตเปอร์เซ็นต์ทีละ 20%</p>
+              </div>
+              <button type="button" id="btnOpenAddProgress" class="btn btn-primary btn-sm hidden">
+                + เพิ่มความคืบหน้า
+              </button>
+            </div>
+
+            <div id="progressList" class="progress-list">
+              <!-- Rendered by JS -->
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ===================== MODAL: ADD / EDIT JOB ===================== -->
+  <div id="jobModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="jobModalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="jobModalTitle">เพิ่ม Job งานใหม่</h3>
+        <button type="button" class="modal-close" data-close="jobModal" aria-label="ปิด">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="jobModalId" />
+        <div class="field-group">
+          <label for="jobTitleInput">ชื่อ Job / Project (งานหลัก) *</label>
+          <input type="text" id="jobTitleInput" class="input-control" placeholder="เช่น ออกแบบเว็บไซต์หน้าแรก, สรุปงบประจำเดือน" maxlength="120" />
+        </div>
+        <div class="field-group">
+          <label for="jobDescInput">รายละเอียดเพิ่มเติม (ไม่บังคับ)</label>
+          <textarea id="jobDescInput" class="input-control textarea-control" rows="3" placeholder="ระบุรายละเอียดหรือเป้าหมายของงานนี้..."></textarea>
+        </div>
+        <p id="jobModalError" class="form-error hidden"></p>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-close="jobModal">ยกเลิก</button>
+        <button type="button" id="btnSaveJob" class="btn btn-primary">บันทึก Job</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== MODAL: ADD / EDIT PROGRESS ===================== -->
+  <div id="progressModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="progressModalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="progressModalTitle">เพิ่มความคืบหน้า</h3>
+        <button type="button" class="modal-close" data-close="progressModal" aria-label="ปิด">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="progressModalId" />
+        <div class="field-group">
+          <label for="progressDetailInput">รายละเอียดความคืบหน้า *</label>
+          <textarea id="progressDetailInput" class="input-control textarea-control" rows="3" placeholder="เช่น ออกแบบ Wireframe เสร็จแล้ว, ส่งตรวจรอบแรก..."></textarea>
+        </div>
+        <div class="field-group">
+          <label>เปอร์เซ็นต์ความคืบหน้า</label>
+          <div class="step-buttons" id="modalProgressPercentButtons">
+            <button type="button" class="step-btn" data-percent="20">20%</button>
+            <button type="button" class="step-btn" data-percent="40">40%</button>
+            <button type="button" class="step-btn" data-percent="60">60%</button>
+            <button type="button" class="step-btn" data-percent="80">80%</button>
+            <button type="button" class="step-btn" data-percent="100">100%</button>
+          </div>
+        </div>
+        <label class="checkbox-row" id="syncJobPercentWrap">
+          <input type="checkbox" id="syncJobPercentCheck" checked />
+          <span>อัปเดตเปอร์เซ็นต์หลักของ Job นี้ตามค่าที่เลือกด้วย</span>
+        </label>
+        <p id="progressModalError" class="form-error hidden"></p>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-close="progressModal">ยกเลิก</button>
+        <button type="button" id="btnSaveProgress" class="btn btn-primary">บันทึกความคืบหน้า</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Loading Overlay & Toast -->
+  <div id="loadingOverlay" class="loading-overlay hidden">
+    <div class="spinner"></div>
+  </div>
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
