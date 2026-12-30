@@ -464,6 +464,16 @@ textarea {
   flex-wrap: wrap;
 }
 
+.sync-indicator {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--orange-border);
+  background: rgba(249, 115, 22, 0.14);
+  border: 1px solid rgba(249, 115, 22, 0.35);
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
 .current-user-pill {
   display: inline-flex;
   align-items: center;
@@ -752,6 +762,155 @@ textarea {
 
 .progress-fill.is-completed {
   background: var(--black);
+}
+
+/* ---------- Deadline Bar (แยกสีและลวดลายให้แตกต่างจากแท่งความคืบหน้า) ---------- */
+.deadline-box {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--cream-dark);
+}
+
+.deadline-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+}
+
+.deadline-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.deadline-days-badge {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: 999px;
+}
+
+.deadline-days-badge.is-safe {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.deadline-days-badge.is-warn {
+  background: #ffedd5;
+  color: #c2410c;
+}
+
+.deadline-days-badge.is-danger {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.deadline-days-badge.is-done {
+  background: var(--cream-dark);
+  color: var(--black);
+}
+
+.deadline-track {
+  width: 100%;
+  height: 6px;
+  background: #ece7df;
+  border: 1px solid var(--cream-border);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.deadline-track-lg {
+  height: 10px;
+  border-radius: 6px;
+}
+
+.deadline-fill {
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.25s ease, background-color 0.2s ease;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.22) 0px,
+    rgba(255, 255, 255, 0.22) 6px,
+    transparent 6px,
+    transparent 12px
+  );
+}
+
+.deadline-fill.is-safe {
+  background-color: #16a34a;
+}
+
+.deadline-fill.is-warn {
+  background-color: #f97316;
+}
+
+.deadline-fill.is-danger {
+  background-color: #dc2626;
+}
+
+.deadline-fill.is-done {
+  background-color: #525252;
+}
+
+/* Deadline control in job-controls row */
+.deadline-control-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.deadline-date-input {
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1.5px solid var(--cream-border);
+  background: var(--white);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--black);
+  outline: none;
+  cursor: pointer;
+}
+
+.deadline-date-input:focus {
+  border-color: var(--orange);
+  box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.16);
+}
+
+/* Compact Deadline inside Left Pane Job Item */
+.job-deadline-mini {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.job-deadline-mini-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.job-deadline-mini-head.is-safe {
+  color: #15803d;
+}
+
+.job-deadline-mini-head.is-warn {
+  color: #c2410c;
+}
+
+.job-deadline-mini-head.is-danger {
+  color: #b91c1c;
+}
+
+.job-deadline-mini-head.is-done {
+  color: var(--ink-muted);
 }
 
 /* =========================================================
