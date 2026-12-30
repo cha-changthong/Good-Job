@@ -73,6 +73,12 @@
     detailJobDesc: document.getElementById("detailJobDesc"),
     detailJobPercent: document.getElementById("detailJobPercent"),
     detailJobBar: document.getElementById("detailJobBar"),
+    detailDeadlineBox: document.getElementById("detailDeadlineBox"),
+    detailDeadlineDateLabel: document.getElementById("detailDeadlineDateLabel"),
+    detailDeadlineDaysBadge: document.getElementById("detailDeadlineDaysBadge"),
+    detailDeadlineBar: document.getElementById("detailDeadlineBar"),
+    detailDeadlineInput: document.getElementById("detailDeadlineInput"),
+    btnClearDeadline: document.getElementById("btnClearDeadline"),
     detailJobProgressControls: document.getElementById("detailJobProgressControls"),
     jobPercentButtons: document.getElementById("jobPercentButtons"),
     btnCompleteJob: document.getElementById("btnCompleteJob"),
@@ -85,6 +91,7 @@
     jobModalId: document.getElementById("jobModalId"),
     jobTitleInput: document.getElementById("jobTitleInput"),
     jobDescInput: document.getElementById("jobDescInput"),
+    jobDeadlineInput: document.getElementById("jobDeadlineInput"),
     jobModalError: document.getElementById("jobModalError"),
     btnSaveJob: document.getElementById("btnSaveJob"),
 
@@ -171,6 +178,96 @@
     return Math.max(0, Math.min(100, Math.round(n)));
   }
 
+  function formatDeadlineDate(ymd) {
+    if (!ymd) return "";
+    const parts = String(ymd).split("-");
+    if (parts.length !== 3) return String(ymd);
+    const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+    if (isNaN(d.getTime())) return String(ymd);
+    return d.toLocaleDateString("th-TH", {
+      day: "numeric",
+      month: "short",
+      year: "2-digit"
+    });
+  }
+
+  // คำนวณสถานะ สี และความกว้างของแท่ง Deadline
+  // สีเขียว (> 7 วัน), สีส้ม (4-7 วัน), สีแดง (<= 3 วัน หรือเลยกำหนด)
+  function getDeadlineMeta(job) {
+    const raw = (job && job.deadline ? String(job.deadline).trim() : "");
+    if (!raw) return null;
+
+    const parts = raw.split("-");
+    if (parts.length !== 3) return null;
+
+    const today = new Date();
+    const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    const dueStart = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+    if (isNaN(dueStart.getTime())) return null;
+
+    const msPerDay = 86400000;
+    const daysLeft = Math.round((dueStart - todayStart) / msPerDay);
+    const isCompleted = job.status === "completed";
+
+    let level = "is-safe";
+    let text = `เหลืออีก ${daysLeft} วัน`;
+
+    if (isCompleted) {
+      level = "is-done";
+      text = "ปิดจบงานแล้ว";
+    } else if (daysLeft < 0) {
+      level = "is-danger";
+      text = `เลยกำหนด ${Math.abs(daysLeft)} วัน`;
+    } else if (daysLeft === 0) {
+      level = "is-danger";
+      text = "ครบกำหนดวันนี้!";
+    } else if (daysLeft <= 3) {
+      level = "is-danger";
+      text = `เหลืออีก ${daysLeft} วัน`;
+    } else if (daysLeft <= 7) {
+      level = "is-warn";
+      text = `เหลืออีก ${daysLeft} วัน`;
+    } else {
+      level = "is-safe";
+      text = `เหลืออีก ${daysLeft} วัน`;
+    }
+
+    // ความกว้างของแท่ง: ยิ่งใกล้ถึงกำหนดยิ่งเต็มแท่ง (ต่างจากแท่งความคืบหน้า)
+    let widthPct = 25;
+    if (isCompleted) {
+      widthPct = 100;
+    } else if (daysLeft <= 0) {
+      widthPct = 100;
+    } else {
+      const created = job.created_at ? new Date(job.created_at) : todayStart;
+      const createdStart = isNaN(created.getTime())
+        ? todayStart
+        : new Date(created.getFullYear(), created.getMonth(), created.getDate());
+      const totalDays = Math.round((dueStart - createdStart) / msPerDay);
+
+      if (totalDays > 0) {
+        const elapsed = Math.max(0, totalDays - daysLeft);
+        widthPct = Math.round((elapsed / totalDays) * 100);
+        // ให้เห็นสีแท่งชัดเจนเสมอ
+        if (daysLeft <= 3) widthPct = Math.max(widthPct, 82);
+        else if (daysLeft <= 7) widthPct = Math.max(widthPct, 55);
+        else widthPct = Math.max(widthPct, 20);
+        widthPct = Math.min(98, widthPct);
+      } else {
+        widthPct = daysLeft <= 3 ? 88 : (daysLeft <= 7 ? 62 : 28);
+      }
+    }
+
+    return {
+      ymd: raw,
+      dateText: formatDeadlineDate(raw),
+      daysLeft,
+      level,
+      text,
+      widthPct
+    };
+  }
+
   /* =========================================================
      API CLIENT (LIVE GOOGLE APPS SCRIPT + DEMO FALLBACK)
      ========================================================= */
@@ -234,7 +331,8 @@
           status: "in_progress",
           created_at: now,
           updated_at: now,
-          completed_at: ""
+          completed_at: "",
+          deadline: new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10)
         },
         {
           job_id: "j_demo_2",
@@ -245,7 +343,8 @@
           status: "completed",
           created_at: now,
           updated_at: now,
-          completed_at: now
+          completed_at: now,
+          deadline: ""
         },
         {
           job_id: "j_demo_3",
@@ -256,7 +355,8 @@
           status: "in_progress",
           created_at: now,
           updated_at: now,
-          completed_at: ""
+          completed_at: "",
+          deadline: new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10)
         }
       ],
       progressLogs: [
@@ -380,7 +480,8 @@
         status: "in_progress",
         created_at: now,
         updated_at: now,
-        completed_at: ""
+        completed_at: "",
+        deadline: (payload.deadline || "").trim()
       };
       db.jobs.push(job);
       saveDemoDb(db);
@@ -394,6 +495,7 @@
 
       if (payload.title !== undefined) job.title = String(payload.title).trim();
       if (payload.description !== undefined) job.description = String(payload.description).trim();
+      if (payload.deadline !== undefined) job.deadline = String(payload.deadline || "").trim();
       if (payload.progress !== undefined) {
         job.progress = clampPercent(payload.progress);
         if (job.progress < 100 && job.status === "completed") {
@@ -705,6 +807,21 @@
             const isCompleted = job.status === "completed";
             const isActive = job.job_id === state.selectedJobId;
             const logCount = state.progressLogs.filter((p) => p.job_id === job.job_id).length;
+            const dl = getDeadlineMeta(job);
+
+            const deadlineMiniHtml = dl
+              ? `
+                <div class="job-deadline-mini">
+                  <div class="job-deadline-mini-head ${dl.level}">
+                    <span>⏱ ${escapeHtml(dl.dateText)}</span>
+                    <span>${escapeHtml(dl.text)}</span>
+                  </div>
+                  <div class="deadline-track">
+                    <div class="deadline-fill ${dl.level}" style="width: ${dl.widthPct}%"></div>
+                  </div>
+                </div>
+              `
+              : "";
 
             return `
               <button type="button" class="job-item ${isActive ? "active" : ""} ${isCompleted ? "is-completed" : ""}" data-action="select-job" data-job-id="${escapeHtml(job.job_id)}">
@@ -715,6 +832,7 @@
                 <div class="progress-track">
                   <div class="progress-fill ${isCompleted ? "is-completed" : ""}" style="width: ${pct}%"></div>
                 </div>
+                ${deadlineMiniHtml}
                 <div class="job-item-meta">
                   <span>${logCount} ความคืบหน้า</span>
                   ${isCompleted ? `<span class="mini-done-badge">✓ สำเร็จแล้ว</span>` : `<span>กำลังดำเนินการ</span>`}
@@ -809,6 +927,21 @@
     el.detailJobBar.style.width = pct + "%";
     el.detailJobBar.classList.toggle("is-completed", isCompleted);
 
+    // แสดงแท่ง Deadline ในหน้ารายละเอียด Job
+    const dl = getDeadlineMeta(job);
+    el.detailDeadlineInput.value = job.deadline || "";
+    el.btnClearDeadline.classList.toggle("hidden", !job.deadline);
+    if (dl) {
+      el.detailDeadlineBox.classList.remove("hidden");
+      el.detailDeadlineDateLabel.textContent = `⏱ Deadline: ${dl.dateText}`;
+      el.detailDeadlineDaysBadge.textContent = dl.text;
+      el.detailDeadlineDaysBadge.className = `deadline-days-badge ${dl.level}`;
+      el.detailDeadlineBar.style.width = dl.widthPct + "%";
+      el.detailDeadlineBar.className = `deadline-fill ${dl.level}`;
+    } else {
+      el.detailDeadlineBox.classList.add("hidden");
+    }
+
     // Highlight Main Job 20/40/60/80/100 buttons
     el.jobPercentButtons.querySelectorAll(".step-btn").forEach((btn) => {
       const val = Number(btn.dataset.percent);
@@ -873,11 +1006,13 @@
       el.jobModalId.value = job.job_id;
       el.jobTitleInput.value = job.title;
       el.jobDescInput.value = job.description || "";
+      el.jobDeadlineInput.value = job.deadline || "";
     } else {
       el.jobModalTitle.textContent = "เพิ่ม Job งานใหม่";
       el.jobModalId.value = "";
       el.jobTitleInput.value = "";
       el.jobDescInput.value = "";
+      el.jobDeadlineInput.value = "";
     }
     el.jobModal.classList.remove("hidden");
     el.jobTitleInput.focus();
@@ -888,6 +1023,7 @@
     const jobId = el.jobModalId.value;
     const title = el.jobTitleInput.value.trim();
     const description = el.jobDescInput.value.trim();
+    const deadline = el.jobDeadlineInput.value.trim();
 
     if (!title) {
       el.jobModalError.textContent = "กรุณากรอกชื่อ Job / Project";
@@ -905,6 +1041,7 @@
       const prev = { ...job };
       job.title = title;
       job.description = description;
+      job.deadline = deadline;
       job.updated_at = now;
       renderLeftPane();
       renderRightPane();
@@ -915,7 +1052,8 @@
           const res = await apiRequest("updateJob", {
             job_id: resolveId(jobId),
             title,
-            description
+            description,
+            deadline
           });
           replaceJobInState(res.job);
         } catch (err) {
@@ -937,7 +1075,8 @@
         status: "in_progress",
         created_at: now,
         updated_at: now,
-        completed_at: ""
+        completed_at: "",
+        deadline
       };
       state.jobs.push(optimisticJob);
       state.expandedUserId = state.user.user_id;
@@ -949,7 +1088,7 @@
 
       enqueueWrite(async () => {
         try {
-          const res = await apiRequest("addJob", { title, description });
+          const res = await apiRequest("addJob", { title, description, deadline });
           const realId = res.job.job_id;
           tempIdMap.set(tempId, realId);
           // แทนที่ tempId ด้วย realId แบบเนียนๆ
@@ -974,6 +1113,36 @@
         }
       });
     }
+  }
+
+  function handleUpdateJobDeadline(deadlineVal) {
+    const job = state.jobs.find((j) => j.job_id === state.selectedJobId);
+    if (!job || state.user.role === "admin" || job.user_id !== state.user.user_id) return;
+
+    const cleanDeadline = String(deadlineVal || "").trim();
+    if ((job.deadline || "") === cleanDeadline) return;
+
+    const jobId = job.job_id;
+    const prev = { ...job };
+    job.deadline = cleanDeadline;
+    job.updated_at = new Date().toISOString();
+    renderLeftPane();
+    renderRightPane();
+    showToast(cleanDeadline ? "บันทึกวันที่ Deadline แล้ว" : "ล้างวันที่ Deadline แล้ว");
+
+    enqueueWrite(async () => {
+      try {
+        await apiRequest("updateJob", {
+          job_id: resolveId(jobId),
+          deadline: cleanDeadline
+        });
+      } catch (err) {
+        replaceJobInState(prev);
+        renderLeftPane();
+        renderRightPane();
+        showToast("บันทึก Deadline ไม่สำเร็จ: " + err.message);
+      }
+    });
   }
 
   function handleUpdateJobPercent(percent) {
@@ -1298,6 +1467,14 @@
       const btn = e.target.closest(".step-btn");
       if (!btn) return;
       handleUpdateJobPercent(Number(btn.dataset.percent));
+    });
+
+    el.detailDeadlineInput.addEventListener("change", (e) => {
+      handleUpdateJobDeadline(e.target.value);
+    });
+
+    el.btnClearDeadline.addEventListener("click", () => {
+      handleUpdateJobDeadline("");
     });
 
     el.btnOpenAddProgress.addEventListener("click", () => openProgressModal(null));
